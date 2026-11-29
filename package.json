@@ -1,0 +1,108 @@
+{
+  "name": "neon-studio",
+  "productName": "NEON Studio",
+  "version": "0.1.0",
+  "description": "Editor de vídeo profesional + espejo de iPhone por USB",
+  "main": "electron/main.cjs",
+  "author": "Keyder López",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && vite build",
+    "start": "electron .",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@mediabunny/aac-encoder": "^1.66.5",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "mediabunny": "^1.66.5",
+    "playwright-core": "^1.65.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.6",
+    "zustand": "^5.1.0"
+  },
+  "build": {
+    "appId": "studio.neon.app",
+    "productName": "NEON Studio",
+    "copyright": "© 2026 Keyder López",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "AudioVideo",
+      "icon": "build/icon.png",
+      "maintainer": "Keyder López",
+      "synopsis": "Editor de vídeo + espejo de iPhone por USB",
+      "extraResources": [
+        {
+          "from": "resources/linux/bin",
+          "to": "bin",
+          "filter": [
+            "**/*"
+          ]
+        },
+        {
+          "from": "scripts/linux",
+          "to": "linux",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ]
+    },
+    "deb": {
+      "depends": [
+        "libusb-1.0-0",
+        "libgstreamer1.0-0",
+        "libgstreamer-plugins-base1.0-0",
+        "gstreamer1.0-plugins-good",
+        "gstreamer1.0-plugins-bad"
+      ],
+      "afterInstall": "scripts/linux/after-install.sh"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "NEON Studio",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    }
+  }
+}
