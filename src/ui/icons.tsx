@@ -44,6 +44,22 @@ const P: Record<string, string> = {
   fit: 'M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3M5.5 8h5',
   ripple: 'M2 8h4M10 8h4M6 5v6M10 5v6',
   reset: 'M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5',
+  shapes: 'M2.5 9.5h5v4h-5zM11 2.5l3 5H8zM11.5 13.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  fx: 'M8 1.5l1.6 3.9 4 .4-3 2.7.9 4-3.5-2.1-3.5 2.1.9-4-3-2.7 4-.4z',
+  palette: 'M8 14a6 6 0 1 1 6-6c0 1.7-1.3 2-2.3 2H10a1.5 1.5 0 0 0-1 2.6c.3.4 0 1.4-1 1.4zM5 7.5h.01M8 5h.01M11 7.5h.01',
+  transition: 'M2.5 3.5h5v9h-5zM8.5 3.5h5v9h-5zM7.5 8h1',
+  crop: 'M4 1.5v10h10M1.5 4h10v10',
+  mask: 'M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM8 1.5v13',
+  reverse: 'M13 8H3M6 5 3 8l3 3M13 4v8',
+  freeze: 'M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4',
+  detach: 'M3 5.5h10M3 10.5h10M6 3v5M10 8v5',
+  beat: 'M1.5 8h2.5l1.5-4 3 8 2-6 1 2h3',
+  paste: 'M5.5 3.5h-2v10h9v-10h-2M6 2.5h4v2H6z',
+  chevL: 'M10 3.5 5.5 8l4.5 4.5',
+  chevR: 'M6 3.5 10.5 8 6 12.5',
+  upload: 'M8 10V2.5M5 5.5l3-3 3 3M3 9.5v4h10v-4',
+  flipH: 'M8 1.5v13M6 4 2 12h4zM10 4l4 8h-4z',
+  flipV: 'M1.5 8h13M4 6l8-4v4zM4 10l8 4v-4z',
 };
 
 export function Icon({ n, s = 16, fill = false }: { n: keyof typeof P | string; s?: number; fill?: boolean }) {

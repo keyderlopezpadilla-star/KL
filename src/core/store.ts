@@ -1,10 +1,10 @@
 import { create } from 'zustand';
-import { ASPECTS, baseClip, defaultText, newProject, projectDuration, uid } from './defaults';
-import { keyframeAt, upsertKeyframe, valueAt } from './anim';
-import type { AnimProp, Asset, Clip, Project, Track, TrackKind } from './types';
+import { ASPECTS, baseClip, defaultEffect, defaultShape, defaultText, mainTrackId, newProject, projectDuration, uid } from './defaults';
+import { keyframeAt, resampleCurve, sourceTime, upsertKeyframe, valueAt } from './anim';
+import type { AnimProp, Asset, Clip, Ease, EffectType, Project, ShapeType, Track, TrackKind } from './types';
 
 type Mutator = (p: Project) => void;
-export type Panel = 'media' | 'text' | 'audio' | 'filters' | 'transitions';
+export type Panel = 'media' | 'text' | 'elements' | 'effects' | 'audio' | 'filters' | 'transitions';
 export type Mode = 'cut' | 'live';
 export type Accent = 'cyan' | 'magenta' | 'acid';
 
@@ -20,6 +20,10 @@ interface State {
   playing: boolean;
   zoom: number; // px por segundo
   snap: boolean;
+  /** Pista principal magnética (sin huecos), como en VN */
+  magnet: boolean;
+  clipboard: Clip[];
+  attrClipboard: Clip | null;
   mode: Mode;
   panel: Panel;
   accent: Accent;
@@ -45,6 +49,16 @@ interface Actions {
   addTrack(kind: TrackKind): void;
   patchTrack(id: string, patch: Partial<Track>): void;
   toggleMarker(): void;
+  addShape(shape: ShapeType): string;
+  addEffect(type: EffectType): string;
+  addSticker(emoji: string): string;
+  setKeyframeEase(id: string, prop: AnimProp, ease: Ease): void;
+  copySelected(): void;
+  paste(): void;
+  copyAttributes(): void;
+  pasteAttributes(): void;
+  extractAudio(id: string): void;
+  compact(): void;
   select(ids: string[]): void;
   setPlayhead(t: number): void;
   setPlaying(v: boolean): void;
@@ -55,6 +69,14 @@ interface Actions {
 
 const clone = <T,>(v: T): T => structuredClone(v);
 const trackFor = (p: Project, kind: TrackKind) => [...p.tracks].reverse().find((t) => t.kind === kind) ?? null;
+
+/** Pista principal magnética: ordena y junta los clips sin huecos. */
+export function compactMain(p: Project) {
+  const main = mainTrackId(p);
+  if (!main) return;
+  let t = 0;
+  for (const c of p.clips.filter((x) => x.trackId === main).sort((a, b) => a.start - b.start)) { c.start = t; t += c.duration; }
+}
 
 /** ¿Cabe [start, start+dur) en la pista sin solaparse? */
 export function fits(p: Project, trackId: string, start: number, dur: number, ignore: string[] = []) {
@@ -84,6 +106,9 @@ export const useStore = create<State & Actions>((set, get) => ({
   playing: false,
   zoom: 80,
   snap: true,
+  magnet: localStorage.getItem('neon.magnet') !== '0',
+  clipboard: [],
+  attrClipboard: null,
   mode: 'cut',
   panel: 'media',
   accent: (localStorage.getItem('neon.accent') as Accent) || 'cyan',
@@ -153,6 +178,7 @@ export const useStore = create<State & Actions>((set, get) => ({
       c.assetId = assetId;
       c.label = a.name;
       p.clips.push(c);
+      if (s.magnet && tid === mainTrackId(p)) compactMain(p);
     });
     set({ selection: [id] });
     return id;
@@ -201,10 +227,16 @@ export const useStore = create<State & Actions>((set, get) => ({
         const right = clone(c);
         right.id = uid('c_');
         right.start = t;
-        right.in = c.in + cut * c.speed;
+        right.in = sourceTime(c, t);
         right.duration = c.duration - cut;
         right.tIn = { ...right.tIn, type: 'none' };
+        right.xfade = { ...right.xfade, type: 'none' };
         right.fadeIn = 0;
+        if (c.curve) {
+          const x = cut / c.duration;
+          right.curve = resampleCurve(c.curve, x, 1);
+          c.curve = resampleCurve(c.curve, 0, x);
+        }
         for (const k of Object.keys(right.kf) as AnimProp[]) {
           const list = c.kf[k]!;
           const vAtCut = valueAt(c, k, cut);
@@ -232,6 +264,7 @@ export const useStore = create<State & Actions>((set, get) => ({
           for (const c of p.clips) if (c.trackId === r.trackId && c.start >= r.start + r.duration - 1e-6) c.start -= r.duration;
         }
       }
+      if (s.magnet) compactMain(p);
     });
     set({ selection: [] });
   },
@@ -245,13 +278,111 @@ export const useStore = create<State & Actions>((set, get) => ({
         if (!c) continue;
         const d = clone(c);
         d.id = uid('c_');
-        d.start = firstGap(p, c.trackId, c.start + c.duration, c.duration);
+        const main = s.magnet && c.trackId === mainTrackId(p);
+        if (main) {
+          // En la pista magnética el duplicado se inserta justo detrás del original
+          for (const o of p.clips) if (o.trackId === c.trackId && o.start > c.start) o.start += c.duration;
+          d.start = c.start + c.duration;
+        } else d.start = firstGap(p, c.trackId, c.start + c.duration, c.duration);
         p.clips.push(d);
         ids.push(d.id);
       }
+      if (s.magnet) compactMain(p);
     });
     set({ selection: ids });
   },
+
+  addShape(shape) {
+    return addGraphic(get, set, (c) => { c.kind = 'shape'; c.shape = defaultShape(shape); c.label = SHAPE_NAMES[shape]; });
+  },
+  addSticker(emoji) {
+    return addGraphic(get, set, (c) => {
+      c.kind = 'text';
+      c.text = { ...defaultText(), content: emoji, size: 220, glow: 0, anim: 'pop', animDur: 0.4 };
+      c.label = emoji;
+    });
+  },
+  addEffect(type) {
+    const st = get();
+    // Las capas de efecto van en la pista "Efectos" (o la de vídeo más alta)
+    const track = st.project.tracks.find((t) => t.kind === 'video' && t.name === 'Efectos') ?? st.project.tracks.find((t) => t.kind === 'video');
+    return addGraphic(get, set, (c) => { c.kind = 'effect'; c.effect = defaultEffect(type); c.label = EFFECT_NAMES[type]; }, track?.id, 2);
+  },
+  setKeyframeEase(id, prop, ease) {
+    const st = get();
+    const c = st.project.clips.find((x) => x.id === id);
+    if (!c) return;
+    const local = st.playhead - c.start;
+    st.updateClip(id, (cl) => { const k = keyframeAt(cl.kf[prop], local); if (k) k.ease = ease; });
+  },
+  copySelected() {
+    const st = get();
+    set({ clipboard: st.project.clips.filter((c) => st.selection.includes(c.id)).map(clone) });
+    if (st.selection.length) st.notify(`${st.selection.length} clip(s) copiado(s)`);
+  },
+  paste() {
+    const st = get();
+    if (!st.clipboard.length) return;
+    const base = Math.min(...st.clipboard.map((c) => c.start));
+    const ids: string[] = [];
+    st.mutate((p) => {
+      for (const src of st.clipboard) {
+        if (!p.tracks.some((t) => t.id === src.trackId)) continue;
+        const c = clone(src);
+        c.id = uid('c_');
+        const want = st.playhead + (src.start - base);
+        c.start = fits(p, c.trackId, want, c.duration) ? want : firstGap(p, c.trackId, want, c.duration);
+        p.clips.push(c);
+        ids.push(c.id);
+      }
+      if (st.magnet) compactMain(p);
+    });
+    set({ selection: ids });
+  },
+  copyAttributes() {
+    const st = get();
+    const c = st.project.clips.find((x) => x.id === st.selection[0]);
+    if (c) { set({ attrClipboard: clone(c) }); st.notify('Efectos copiados'); }
+  },
+  pasteAttributes() {
+    const st = get();
+    const a = st.attrClipboard;
+    if (!a) return;
+    st.mutate((p) => {
+      for (const c of p.clips) {
+        if (!st.selection.includes(c.id) || c.id === a.id) continue;
+        c.adjust = clone(a.adjust); c.filter = a.filter; c.filterAmount = a.filterAmount; c.lut = clone(a.lut);
+        c.chroma = clone(a.chroma); c.mask = clone(a.mask); c.blend = a.blend; c.tIn = clone(a.tIn); c.tOut = clone(a.tOut);
+        c.bgFill = a.bgFill; c.bgColor = a.bgColor;
+      }
+    });
+    st.notify('Efectos pegados');
+  },
+  extractAudio(id) {
+    const st = get();
+    const c = st.project.clips.find((x) => x.id === id);
+    const a = c?.assetId ? st.assets[c.assetId] : undefined;
+    if (!c || !a || a.kind !== 'video' || !a.hasAudio) return;
+    st.mutate((p) => {
+      const audioTracks = p.tracks.filter((t) => t.kind === 'audio');
+      let track = audioTracks.find((t) => fits(p, t.id, c.start, c.duration));
+      if (!track) {
+        track = { id: uid('t_'), kind: 'audio', name: `Audio ${audioTracks.length + 1}`, muted: false, hidden: false, locked: false };
+        p.tracks.push(track);
+      }
+      const orig = p.clips.find((x) => x.id === id)!;
+      const ac = clone(orig);
+      ac.id = uid('c_');
+      ac.trackId = track.id;
+      ac.label = `${orig.label ?? a.name} · audio`;
+      ac.muted = false;
+      ac.xfade = { ...ac.xfade, type: 'none' };
+      orig.muted = true;
+      p.clips.push(ac);
+    });
+    st.notify('Audio separado');
+  },
+  compact() { get().mutate((p) => compactMain(p), false); },
 
   toggleKeyframe(id, prop) {
     const s = get();
@@ -313,6 +444,7 @@ export const useStore = create<State & Actions>((set, get) => ({
   setZoom(z) { set({ zoom: Math.min(800, Math.max(8, z)) }); },
   set(k, v) {
     if (k === 'accent') localStorage.setItem('neon.accent', String(v));
+    if (k === 'magnet') localStorage.setItem('neon.magnet', v ? '1' : '0');
     set({ [k]: v } as Partial<State>);
   },
   notify(text, tone = 'info') {
@@ -323,3 +455,31 @@ export const useStore = create<State & Actions>((set, get) => ({
 }));
 
 export const selectedClip = (s: State) => (s.selection.length === 1 ? s.project.clips.find((c) => c.id === s.selection[0]) ?? null : null);
+
+const SHAPE_NAMES: Record<ShapeType, string> = { rect: 'Rectángulo', ellipse: 'Elipse', triangle: 'Triángulo', line: 'Línea', star: 'Estrella', heart: 'Corazón' };
+export const EFFECT_NAMES: Record<EffectType, string> = {
+  shake: 'Shake', rgb: 'RGB', glitch: 'Glitch', vhs: 'VHS', pulse: 'Pulso', pixel: 'Píxel', mirror: 'Espejo', kaleido: 'Caleido',
+  grain: 'Grano', bloom: 'Bloom', strobe: 'Estrobo', wave: 'Ondas', bulge: 'Ojo de pez', blur: 'Desenfoque', bw: 'B/N', adjust: 'Ajuste',
+};
+
+type Get = () => State & Actions;
+type Set = (p: Partial<State>) => void;
+/** Crea un clip gráfico (forma, sticker, efecto) en el cabezal, en la pista visual adecuada. */
+function addGraphic(get: Get, set: Set, init: (c: Clip) => void, trackId?: string, dur = 3) {
+  const st = get();
+  const id = uid('c_');
+  st.mutate((p) => {
+    let track = trackId ? p.tracks.find((t) => t.id === trackId) : p.tracks.find((t) => t.kind === 'video' && t.name === 'Overlay') ?? p.tracks.find((t) => t.kind === 'video');
+    if (!track) {
+      track = { id: uid('t_'), kind: 'video', name: 'Overlay', muted: false, hidden: false, locked: false };
+      p.tracks.unshift(track);
+    }
+    const start = firstGap(p, track.id, st.playhead, dur);
+    const c = baseClip(track.id, start, dur);
+    c.id = id;
+    init(c);
+    p.clips.push(c);
+  });
+  set({ selection: [id] });
+  return id;
+}

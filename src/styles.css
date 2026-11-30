@@ -51,7 +51,7 @@ button { background: none; border: 0; cursor: pointer; }
 
 /* ═══ Layout ═══ */
 .app { display: grid; grid-template-rows: 40px 1fr; height: 100%; }
-.workspace { display: grid; grid-template-columns: 320px 1fr 330px; grid-template-rows: minmax(260px, 1fr) var(--tl-h, 340px); gap: 1px; background: var(--line); min-height: 0; }
+.workspace { display: grid; grid-template-columns: 340px 1fr 330px; grid-template-rows: minmax(260px, 1fr) var(--tl-h, 340px); gap: 1px; background: var(--line); min-height: 0; }
 .workspace > * { background: var(--bg); min-width: 0; min-height: 0; }
 .workspace .timeline { grid-column: 1 / -1; }
 .resizer { grid-column: 1 / -1; height: 6px; margin-top: -3px; cursor: ns-resize; position: relative; z-index: 5; background: transparent !important; }
@@ -246,3 +246,51 @@ textarea.text-in { height: 70px; padding: 8px; resize: vertical; line-height: 1.
 .log { font: 10.5px/1.5 var(--mono); color: var(--text-3); max-height: 150px; overflow: auto; white-space: pre-wrap; user-select: text; }
 .note { padding: 10px 12px; border-radius: 8px; background: var(--bg-2); color: var(--text-2); line-height: 1.5; }
 .note.warn { box-shadow: inset 2px 0 0 #ffb02e; }
+
+/* ═══ Biblioteca con raíl ═══ */
+.library { display: grid !important; grid-template-columns: 62px 1fr; }
+.rail { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-right: 1px solid var(--line); overflow-y: auto; }
+.rail button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 7px; border-radius: 9px; color: var(--text-3); font-size: 9.5px; font-weight: 600; letter-spacing: 0.02em; transition: color 0.2s, background 0.2s; position: relative; }
+.rail button:hover { color: var(--text-2); background: var(--bg-2); }
+.rail button.on { color: var(--neon); background: rgba(var(--neon-rgb), 0.07); }
+.rail button.on svg { filter: drop-shadow(0 0 6px var(--neon)); }
+.rail button.on::before { content: ''; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--neon); box-shadow: 0 0 8px var(--neon); }
+.btn.wide { width: 100%; justify-content: center; height: 34px; }
+.tiles.three { grid-template-columns: repeat(3, 1fr); }
+.tile.center { align-items: center; text-align: center; gap: 6px; padding: 12px 6px; }
+.stickers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.stickers button { aspect-ratio: 1; font-size: 22px; border-radius: 8px; transition: transform 0.18s var(--spring), background 0.15s; }
+.stickers button:hover { background: var(--bg-2); transform: scale(1.18); }
+
+/* ═══ Inspector extra ═══ */
+.curve { width: 100%; height: 120px; background: var(--bg-2); border-radius: 8px; touch-action: none; display: block; }
+.curve .pt { cursor: ns-resize; }
+.kfnav { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: rgba(var(--neon-rgb), 0.03); }
+.kfnav .grow { flex: 1; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.actions .btn { justify-content: flex-start; box-shadow: inset 0 0 0 1px var(--line); height: 30px; }
+.busy { position: relative; overflow: hidden; }
+.busy::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--p, 0%); background: var(--neon); box-shadow: 0 0 8px var(--neon); transition: width 0.2s; }
+
+/* ═══ Clips de efecto y forma ═══ */
+.clip.effect { background: repeating-linear-gradient(135deg, #10101a 0 8px, #141420 8px 16px); box-shadow: inset 0 0 0 1px rgba(var(--neon-rgb), 0.25); }
+.clip.shape { background: #0b1a22; }
+.clip.effect.sel { box-shadow: inset 0 0 0 1.5px var(--neon-2), 0 0 16px rgba(255, 43, 214, 0.35); }
+.clip .xf { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, transparent, rgba(var(--neon-rgb), 0.45)); pointer-events: none; border-right: 1.5px solid var(--neon); }
+.clip.muted-a canvas.wave { opacity: 0.25; }
+
+/* ═══ Menú contextual ═══ */
+.ctx { position: fixed; z-index: 70; min-width: 220px; padding: 6px; border-radius: 12px; background: rgba(16, 16, 22, 0.96); backdrop-filter: blur(16px); box-shadow: 0 0 0 1px var(--line-2), 0 24px 60px -12px #000, 0 0 40px -20px rgba(var(--neon-rgb), 0.4); animation: rise 0.18s var(--ease); }
+.ctx button { width: 100%; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; border-radius: 7px; color: var(--text-2); text-align: left; }
+.ctx button:hover { background: var(--bg-3); color: var(--text); }
+.ctx button:disabled { opacity: 0.35; pointer-events: none; }
+.ctx button kbd { margin-left: auto; }
+.ctx hr { border: 0; height: 1px; background: var(--line); margin: 4px 2px; }
+.ctx button.danger:hover { color: var(--danger); }
+
+/* ═══ Manipulación directa en la vista previa ═══ */
+.overlay { position: absolute; inset: 0; pointer-events: none; }
+.overlay svg { position: absolute; overflow: visible; }
+.overlay .box { pointer-events: all; cursor: move; }
+.overlay .handle { pointer-events: all; cursor: nwse-resize; }
+.overlay .rot { pointer-events: all; cursor: grab; }

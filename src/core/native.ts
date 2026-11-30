@@ -15,6 +15,7 @@ export interface NeonNative {
   win: { minimize(): void; maximize(): void; close(): void; fullscreen(): void; setOnTop(v: boolean): void; onState(cb: (s: { maximized: boolean }) => void): () => void };
   dialog: {
     openMedia(): Promise<string[]>;
+    open(opts: { title?: string; filters?: { name: string; extensions: string[] }[] }): Promise<string[]>;
     save(opts: { title?: string; defaultPath?: string; filters?: { name: string; extensions: string[] }[] }): Promise<string | null>;
     openProject(): Promise<{ path: string; json: string } | null>;
   };

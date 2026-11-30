@@ -30,6 +30,7 @@ protocol.registerSchemesAsPrivileged([
 const MIME = {
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska',
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
+  '.cube': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
 };
 
@@ -97,8 +98,12 @@ app.whenReady().then(() => {
   ipcMain.handle('dlg:openMedia', async () => {
     const r = await dialog.showOpenDialog(win, {
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Medios', extensions: Object.keys(MIME).map((e) => e.slice(1)) }],
+      filters: [{ name: 'Medios', extensions: Object.keys(MIME).filter((e) => e !== '.cube').map((e) => e.slice(1)) }],
     });
+    return r.canceled ? [] : r.filePaths;
+  });
+  ipcMain.handle('dlg:open', async (_e, opts) => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], ...opts });
     return r.canceled ? [] : r.filePaths;
   });
   ipcMain.handle('dlg:save', async (_e, opts) => {

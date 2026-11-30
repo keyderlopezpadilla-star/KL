@@ -16,17 +16,19 @@ Windows · Linux — próximamente iPad / iPhone.
 ### Cut — editor tipo VN
 | Área | Funciones |
 |---|---|
-| **Timeline** | Multipista (vídeo, overlay, texto, música, voz), arrastrar entre pistas, recorte por bordes, dividir, duplicar, borrar con cierre de hueco, imán a clips / cabezal / marcas, zoom continuo, virtualización |
-| **Keyframes** | Posición, escala, rotación, opacidad y volumen con easing; división de clips conservando la animación |
-| **Velocidad** | 0.1× – 16×, presets rápidos |
-| **Color** | 10 filtros cinematográficos (Neon, Cyber, Teal & Orange, Noir, Film…) + brillo, contraste, saturación, temperatura, tinte, tono, desvanecer, viñeta y nitidez, todo en GPU |
-| **Composición** | Croma (verde/azul/color libre, suavizado, derrame), modos de fusión (trama, sumar, multiplicar), espejo, PiP |
-| **Transiciones** | Fundido, zoom, deslizar, giro, glitch RGB, flash, desenfoque, de entrada y de salida |
-| **Texto** | Brillo neón, contorno, caja, tipografías, animaciones (pop, subir, máquina de escribir, parpadeo neón) |
-| **Audio** | Formas de onda, volumen hasta 200 %, fundidos, voz en off grabada desde el cabezal, marcas de ritmo (`M`) |
-| **Formato** | 16:9, 9:16, 1:1, 4:5, 21:9; el primer clip ajusta el formato automáticamente |
-| **Exportación** | MP4 H.264 + AAC hasta 4K60, render idéntico a la vista previa, escritura en streaming al disco |
-| **Proyecto** | `.neon` (JSON versionado, compartirá formato con la app de iOS), deshacer/rehacer ilimitado |
+| **Timeline** | Multipista (texto, efectos, overlay, principal, música, voz), **pista principal magnética**, arrastrar entre pistas, recorte por bordes, dividir, duplicar, copiar/pegar clips, borrar con cierre de hueco, imán, marcas de ritmo, menú contextual, zoom continuo |
+| **Vista previa** | Mover, escalar y rotar con el ratón; guías magnéticas al centro; clic para seleccionar la capa |
+| **Keyframes** | Posición, escala, rotación, opacidad y volumen; easing por keyframe (lineal, acelerar, frenar, suave, mantener) y navegación |
+| **Velocidad** | 0.1×–16× y **curvas tipo VN** (Montaje, Héroe, Bala, Salto, Flash in/out, libre) con audio sincronizado; **invertir** |
+| **Color** | 10 filtros + **LUTs .cube**, brillo, contraste, saturación, luces, sombras, temperatura, tinte, tono, desvanecer, viñeta, nitidez |
+| **Composición** | **Recorte**, **máscaras** (lineal, espejo, círculo, rectángulo con difuminado e inversión), croma, modos de fusión, voltear, **fondo desenfocado/color** |
+| **Efectos** | Capas de efecto sobre todo lo de debajo: shake, RGB, glitch, VHS, pulso, píxel, espejo, caleidoscopio, grano, bloom, estrobo, ondas, ojo de pez, desenfoque, B/N y capa de ajuste de color |
+| **Transiciones** | Entre clips: disolver, a negro, empujar, barrido, zoom, giro, glitch, flash, desenfoque. De entrada/salida: fundido, zoom, deslizar, giro, glitch, flash, desenfoque |
+| **Elementos** | Texto con neón, sombra, contorno, caja y animaciones; formas (rectángulo, elipse, triángulo, línea, estrella, corazón) con neón; stickers |
+| **Herramientas** | Congelar fotograma, separar audio, detección automática de ritmo, copiar/pegar efectos |
+| **Audio** | Formas de onda, volumen hasta 200 %, fundidos, keyframes de volumen, voz en off |
+| **Exportación** | MP4 H.264 + AAC hasta 4K60, **fotograma PNG** y **solo audio (M4A)**; render idéntico a la vista previa |
+| **Proyecto** | `.neon` versionado con migración automática, deshacer/rehacer |
 
 ### Live — pantalla del iPhone en tiempo real
 - **Linux**: por cable USB **sin capturadora**, mediante el protocolo de QuickTime (vía [qvh](https://github.com/danielpaulus/quicktime_video_hack), incluido en el instalador).
@@ -92,9 +94,6 @@ src/
 - **Audio en velocidad ≠ 1×:** la vista previa conserva el tono; la exportación aún no (lo cambia, como una cinta).
 
 ## Hoja de ruta
-- [ ] Curvas de velocidad (rampas tipo VN) y reproducción inversa
-- [ ] Máscaras (lineal, círculo, rectángulo) y overlays de forma
-- [ ] LUTs `.cube`, stickers y plantillas
-- [ ] Separar el audio del vídeo, detección automática de ritmo
-- [ ] Proxies automáticos para 4K / HEVC
+- [x] Curvas de velocidad, invertir, máscaras, formas, LUTs, stickers, separar audio, detección de ritmo
+- [ ] Plantillas, proxies automáticos para 4K / HEVC, conservar el tono en exportaciones a velocidad ≠ 1×
 - [ ] **iPad / iPhone**: app nativa SwiftUI + AVFoundation + Metal con el mismo formato `.neon`, compilada en GitHub Actions (macOS) e instalada con Sideloadly

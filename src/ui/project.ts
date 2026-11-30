@@ -1,4 +1,5 @@
-import { newProject } from '../core/defaults';
+import { migrateProject, newProject } from '../core/defaults';
+import { loadLut } from '../core/lut';
 import { importWritten, rehydrate } from '../core/media';
 import { native } from '../core/native';
 import { useStore } from '../core/store';
@@ -34,7 +35,9 @@ export async function openProject() {
     if (f.format !== 'neon-project') throw new Error('No es un proyecto NEON');
     const { assets, ...project } = f;
     const map = await rehydrate(assets);
-    useStore.getState().loadProject(project, map, r.path);
+    const p = migrateProject(project);
+    for (const l of p.luts) if (l.path) await loadLut(l.path, l.id).catch(() => useStore.getState().notify(`LUT no encontrado: ${l.name}`, 'error'));
+    useStore.getState().loadProject(p, map, r.path);
   } catch (e) {
     useStore.getState().notify(`No se pudo abrir: ${(e as Error).message}`, 'error');
   }

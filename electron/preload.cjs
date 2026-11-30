@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('neon', {
   },
   dialog: {
     openMedia: () => ipcRenderer.invoke('dlg:openMedia'),
+    open: (opts) => ipcRenderer.invoke('dlg:open', opts),
     save: (opts) => ipcRenderer.invoke('dlg:save', opts),
     openProject: () => ipcRenderer.invoke('dlg:openProject'),
   },

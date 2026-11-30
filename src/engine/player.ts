@@ -1,9 +1,9 @@
-import { gainAt, isActive, sourceTime } from '../core/anim';
+import { gainAt, isActive, rateAt, sourceTime, xfadeLead } from '../core/anim';
 import { projectDuration } from '../core/defaults';
 import { useStore } from '../core/store';
 import type { Asset, Clip, Project } from '../core/types';
 import { Compositor } from './compositor';
-import { drawScene, dropText, type FrameSource } from './scene';
+import { drawScene, dropGfx, type FrameSource } from './scene';
 
 interface MediaSlot { el: HTMLVideoElement | HTMLAudioElement; gain: GainNode; assetId: string; seeking: boolean }
 
@@ -73,11 +73,12 @@ export class Player {
     });
   }
 
-  private slotFor(c: Clip, a: Asset): MediaSlot {
+  private slotFor(c: Clip, a: Asset, audioOnly: boolean): MediaSlot {
     let s = this.slots.get(c.id);
     if (s && s.assetId === a.id) return s;
     if (s) { s.el.pause(); s.gain.disconnect(); }
-    const el = document.createElement(a.kind === 'audio' ? 'audio' : 'video') as HTMLVideoElement;
+    // Clips en pistas de audio (incluido audio separado de un vídeo) usan <audio>: no decodifican imagen
+    const el = document.createElement(a.kind === 'audio' || audioOnly ? 'audio' : 'video') as HTMLVideoElement;
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
     el.playsInline = true;
@@ -115,20 +116,20 @@ export class Player {
       if (c.kind !== 'media' || !c.assetId) continue;
       const a = assets[c.assetId];
       if (!a || a.kind === 'image') continue;
-      const near = t >= c.start - 2 && t < c.start + c.duration + 0.5;
+      const near = t >= c.start - xfadeLead(c) - 2 && t < c.start + c.duration + 0.5;
       if (!near) continue;
       live.add(c.id);
-      const s = this.slotFor(c, a);
+      const tr = tracks.get(c.trackId);
+      const s = this.slotFor(c, a, tr?.kind === 'audio');
       const el = s.el;
       const active = isActive(c, t);
-      const target = Math.min(Math.max(0, sourceTime(c, Math.max(t, c.start))), Math.max(0, (a.duration || 1e9) - 0.001));
-      const tr = tracks.get(c.trackId);
-      const audible = active && !!tr && !tr.muted && a.hasAudio;
+      const target = Math.min(Math.max(0, sourceTime(c, Math.max(t, c.start - xfadeLead(c)))), Math.max(0, (a.duration || 1e9) - 0.001));
+      const audible = active && t >= c.start && !!tr && !tr.muted && a.hasAudio;
       s.gain.gain.setTargetAtTime(audible ? gainAt(c, t - c.start) : 0, this.audio.currentTime, 0.012);
       if (playing && active) {
-        const rate = Math.min(16, Math.max(0.0625, c.speed));
+        const rate = Math.min(16, Math.max(0.0625, rateAt(c, Math.max(t, c.start))));
         if (el.playbackRate !== rate) el.playbackRate = rate;
-        if (Math.abs(el.currentTime - target) > 0.12 * Math.max(1, c.speed) && !s.seeking) el.currentTime = target;
+        if (Math.abs(el.currentTime - target) > 0.12 * Math.max(1, rate) && !s.seeking) el.currentTime = target;
         if (el.paused) void el.play().catch(() => {});
       } else {
         if (!el.paused) el.pause();
@@ -145,7 +146,7 @@ export class Player {
         s.el.load();
         this.slots.delete(id);
         this.comp?.drop(id);
-        dropText(id);
+        dropGfx(id);
       }
     }
   }
@@ -154,6 +155,7 @@ export class Player {
     if (!this.comp) return;
     drawScene(this.comp, p, t, (c): FrameSource | null => {
       const a = c.assetId ? assets[c.assetId] : undefined;
+      if (c.kind !== 'media') return null;
       if (!a) return null;
       if (a.kind === 'image') {
         const img = this.imageFor(a);

@@ -4,7 +4,7 @@ import {
   type WrappedCanvas,
 } from 'mediabunny';
 import { registerAacEncoder } from '@mediabunny/aac-encoder';
-import { gainAt, isActive, sourceTime } from '../core/anim';
+import { gainAt, isActive, rateAt, sourceSpan, sourceTime, xfadeLead } from '../core/anim';
 import { projectDuration } from '../core/defaults';
 import { blobFor, sourceFor } from '../core/media';
 import { diskWritable } from '../core/native';
@@ -32,7 +32,7 @@ async function mixAudio(p: Project, assets: Record<string, Asset>, duration: num
   const clips = p.clips.filter((c) => {
     const a = c.assetId ? assets[c.assetId] : undefined;
     const tr = tracks.get(c.trackId);
-    return c.kind === 'media' && a && a.kind !== 'image' && a.hasAudio && tr && !tr.muted;
+    return c.kind === 'media' && !c.muted && a && a.kind !== 'image' && a.hasAudio && tr && !tr.muted;
   });
   if (!clips.length) return null;
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration * SR)), SR);
@@ -43,7 +43,7 @@ async function mixAudio(p: Project, assets: Record<string, Asset>, duration: num
     try {
       const at = await input.getPrimaryAudioTrack();
       if (!at || !(await at.canDecode())) continue;
-      const span = c.duration * c.speed;
+      const span = sourceSpan(c);
       let buf: AudioBuffer | null = null;
       for await (const w of new AudioBufferSink(at).buffers(c.in, c.in + span)) {
         if (!buf) buf = ctx.createBuffer(2, Math.ceil(span * w.buffer.sampleRate) + 1, w.buffer.sampleRate);
@@ -58,7 +58,13 @@ async function mixAudio(p: Project, assets: Record<string, Asset>, duration: num
       if (!buf) continue;
       const node = ctx.createBufferSource();
       node.buffer = buf;
-      node.playbackRate.value = c.speed;
+      if (c.curve) {
+        // Curva de velocidad: automatización sample-accurate de playbackRate
+        const n = Math.max(2, Math.ceil(c.duration * 100));
+        const rates = new Float32Array(n);
+        for (let i = 0; i < n; i++) rates[i] = rateAt(c, c.start + (i / (n - 1)) * c.duration);
+        node.playbackRate.setValueCurveAtTime(rates, c.start, c.duration);
+      } else node.playbackRate.value = c.speed;
       const g = ctx.createGain();
       const steps = Math.max(2, Math.ceil(c.duration * 100));
       const curve = new Float32Array(steps);
@@ -88,7 +94,7 @@ class ClipFrames {
     const w = Math.min(vt.displayWidth, this.maxW);
     const sink = new CanvasSink(vt, { width: w, fit: 'contain', poolSize: 3 });
     const c = this.c, fps = this.fps;
-    const first = Math.ceil(c.start * fps - 1e-6), last = Math.ceil((c.start + c.duration) * fps - 1e-6);
+    const first = Math.ceil((c.start - xfadeLead(c)) * fps - 1e-6), last = Math.ceil((c.start + c.duration) * fps - 1e-6);
     function* ts() { for (let f = first; f < last; f++) yield Math.max(0, sourceTime(c, f / fps)); }
     this.it = sink.canvasesAtTimestamps(ts());
   }
@@ -136,7 +142,7 @@ export async function exportProject(p: Project, assets: Record<string, Asset>, o
   const images = new Map<string, ImageBitmap>();
   try {
     o.onProgress(0, 'Preparando');
-    const hidden = new Set(p.tracks.filter((t) => t.hidden).map((t) => t.id));
+    const hidden = new Set(p.tracks.filter((t) => t.hidden || t.kind === 'audio').map((t) => t.id));
     for (const c of p.clips) {
       if (c.kind !== 'media' || !c.assetId || hidden.has(c.trackId)) continue;
       const a = assets[c.assetId];
@@ -193,4 +199,55 @@ export async function exportProject(p: Project, assets: Record<string, Asset>, o
     comp.dispose();
     await disk?.done();
   }
+}
+
+/** Exporta el fotograma del tiempo t como PNG a la resolución indicada. */
+export async function exportFrame(p: Project, assets: Record<string, Asset>, t: number, W: number, H: number): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  const comp = new Compositor(canvas);
+  comp.setSize(W, H);
+  const frames = new Map<string, FrameSource>();
+  const inputs: Input[] = [];
+  try {
+    for (const c of p.clips) {
+      if (c.kind !== 'media' || !c.assetId || !isActive(c, t)) continue;
+      const a = assets[c.assetId];
+      if (!a || a.kind === 'audio' || p.tracks.find((x) => x.id === c.trackId)?.kind === 'audio') continue;
+      if (a.kind === 'image') {
+        const bmp = await createImageBitmap(blobFor(a.id) ?? (await (await fetch(a.url)).blob()));
+        frames.set(c.id, { src: bmp, w: bmp.width, h: bmp.height, version: a.id });
+        continue;
+      }
+      const input = new Input({ formats: ALL_FORMATS, source: sourceFor({ url: a.url, file: blobFor(a.id) }) });
+      inputs.push(input);
+      const vt = await input.getPrimaryVideoTrack();
+      if (!vt) continue;
+      const w = await new CanvasSink(vt).getCanvas(Math.max(0, sourceTime(c, t)));
+      if (w) frames.set(c.id, { src: w.canvas, w: w.canvas.width, h: w.canvas.height, version: null });
+    }
+    drawScene(comp, p, t, (c) => frames.get(c.id) ?? null);
+    return await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/png'));
+  } finally {
+    inputs.forEach((i) => i.dispose());
+    comp.dispose();
+  }
+}
+
+/** Exporta sólo la mezcla de audio (M4A AAC). */
+export async function exportAudio(p: Project, assets: Record<string, Asset>, path: string | null, signal: AbortSignal): Promise<Blob | null> {
+  if (!aacRegistered) { registerAacEncoder(); aacRegistered = true; }
+  const duration = projectDuration(p);
+  const mixed = await mixAudio(p, assets, duration, signal);
+  if (!mixed) throw new Error('El proyecto no tiene audio');
+  const codec = (await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: SR })) ?? 'aac';
+  const disk = path ? await diskWritable(path) : null;
+  const buffer = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: disk ? false : 'in-memory' }), target: disk ? new StreamTarget(disk.stream, { chunked: true }) : buffer });
+  const src = new AudioBufferSource({ codec, quality: QUALITY_VERY_HIGH });
+  output.addAudioTrack(src);
+  await output.start();
+  await src.add(mixed);
+  await output.finalize();
+  await disk?.done();
+  return disk ? null : new Blob([buffer.buffer!], { type: 'audio/mp4' });
 }

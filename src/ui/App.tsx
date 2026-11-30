@@ -30,6 +30,10 @@ function useShortcuts(openExport: () => void) {
       else if (mod && k === 'n') { handled(); newDocument(); }
       else if (mod && k === 'e') { handled(); openExport(); }
       else if (mod && k === 'd') { handled(); s.duplicateSelected(); }
+      else if (mod && e.shiftKey && k === 'c') { handled(); s.copyAttributes(); }
+      else if (mod && e.shiftKey && k === 'v') { handled(); s.pasteAttributes(); }
+      else if (mod && k === 'c') { handled(); s.copySelected(); }
+      else if (mod && k === 'v') { handled(); s.paste(); }
       else if (mod && k === 'a') { handled(); s.select(s.project.clips.map((c) => c.id)); }
       else if (k === 's' || k === 'b') { handled(); s.splitAtPlayhead(); }
       else if (k === 'delete' || k === 'backspace') { handled(); s.deleteSelected(e.shiftKey); }

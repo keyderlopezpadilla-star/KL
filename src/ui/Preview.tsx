@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ASPECTS, projectDuration, type AspectKey } from '../core/defaults';
 import { useStore } from '../core/store';
 import { player } from '../engine/player';
 import { fmtTime, Meter } from './controls';
+import { Handles } from './Handles';
 import { Icon } from './icons';
 
 export function seek(t: number) {
@@ -23,6 +24,7 @@ function Timecode() {
 export function Preview() {
   const ref = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const playing = useStore((s) => s.playing);
   const w = useStore((s) => s.project.width);
   const h = useStore((s) => s.project.height);
@@ -30,6 +32,7 @@ export function Preview() {
 
   useEffect(() => {
     player.attach(ref.current!);
+    setCanvasEl(ref.current);
     const ro = new ResizeObserver(([e]) => player.resize(e.contentRect.width - 36, e.contentRect.height - 36));
     ro.observe(stage.current!);
     return () => { ro.disconnect(); player.detach(); };
@@ -41,8 +44,9 @@ export function Preview() {
 
   return (
     <section className="preview">
-      <div className="stage" ref={stage} onDoubleClick={() => stage.current?.requestFullscreen()}>
+      <div className="stage" ref={stage}>
         <canvas ref={ref} style={{ aspectRatio: `${w} / ${h}` }} />
+        <Handles canvas={canvasEl} />
       </div>
       <div className="transport">
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

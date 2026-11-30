@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { projectDuration } from '../core/defaults';
+import { curveMean, sourceTime, xfadeLead } from '../core/anim';
+import { mainTrackId, projectDuration } from '../core/defaults';
 import { fits, useStore } from '../core/store';
+import { ClipMenu } from './ClipMenu';
 import type { Asset, Clip, Project, Track } from '../core/types';
 import { Icon } from './icons';
 import { seek } from './Preview';
@@ -50,7 +52,7 @@ function Wave({ clip, asset, width, color }: { clip: Clip; asset: Asset; width: 
     const ctx = c.getContext('2d')!;
     ctx.scale(dpr, dpr);
     ctx.fillStyle = color;
-    const span = clip.duration * clip.speed;
+    const span = clip.duration * clip.speed * curveMean(clip);
     for (let x = 0; x < w; x += 2) {
       const t0 = clip.in + (x / w) * span, t1 = clip.in + ((x + 2) / w) * span;
       let peak = 0;
@@ -64,25 +66,31 @@ function Wave({ clip, asset, width, color }: { clip: Clip; asset: Asset; width: 
   return <canvas ref={ref} className="wave" style={{ width: Math.min(4096, width) }} />;
 }
 
-const ClipView = memo(function ClipView({ clip, asset, zoom, sel, kind, onDown }: {
+const ClipView = memo(function ClipView({ clip, asset, zoom, sel, kind, onDown, onMenu }: {
   clip: Clip; asset?: Asset; zoom: number; sel: boolean; kind: Track['kind'];
   onDown(e: React.PointerEvent, clip: Clip, part: 'body' | 'l' | 'r'): void;
+  onMenu(e: React.MouseEvent, clip: Clip): void;
 }) {
   const w = Math.max(2, clip.duration * zoom);
   const h = LANE_H[kind] - 8;
-  const cls = clip.kind === 'text' ? 'text' : asset?.kind === 'audio' ? 'audio' : 'video';
+  const cls = clip.kind === 'text' ? 'text' : clip.kind === 'effect' ? 'effect' : clip.kind === 'shape' ? 'shape' : asset?.kind === 'audio' || kind === 'audio' ? 'audio' : 'video';
+  const lead = xfadeLead(clip);
   const kfTimes = [...new Set(Object.values(clip.kf).flatMap((l) => l!.map((k) => k.t)))];
   return (
-    <div className={`clip ${cls} ${sel ? 'sel' : ''}`} style={{ transform: `translateX(${clip.start * zoom}px)`, width: w }} onPointerDown={(e) => onDown(e, clip, 'body')}>
-      {asset && asset.kind !== 'audio' && <Strip clip={clip} asset={asset} width={w} height={h} />}
+    <div className={`clip ${cls} ${sel ? 'sel' : ''} ${clip.muted ? 'muted-a' : ''}`} style={{ transform: `translateX(${clip.start * zoom}px)`, width: w }}
+      onPointerDown={(e) => onDown(e, clip, 'body')} onContextMenu={(e) => onMenu(e, clip)}>
+      {asset && asset.kind !== 'audio' && kind !== 'audio' && <Strip clip={clip} asset={asset} width={w} height={h} />}
+      {lead > 0 && <div className="xf" style={{ left: 0, width: lead * zoom }} />}
       {asset && asset.hasAudio && <Wave clip={clip} asset={asset} width={w} color={cls === 'audio' ? 'rgba(160,120,255,.85)' : 'rgba(255,255,255,.35)'} />}
       {clip.tIn.type !== 'none' && <div className="tr" style={{ left: 0, width: clip.tIn.duration * zoom }} />}
       {clip.tOut.type !== 'none' && <div className="tr out" style={{ right: 0, width: clip.tOut.duration * zoom }} />}
       <div className="name">
-        {clip.kind === 'text' ? <Icon n="text" s={11} /> : null}
+        {clip.kind === 'text' ? <Icon n="text" s={11} /> : clip.kind === 'effect' ? <Icon n="fx" s={11} /> : clip.kind === 'shape' ? <Icon n="shapes" s={11} /> : null}
         {clip.kind === 'text' ? clip.text?.content.split('\n')[0] : clip.label}
-        {clip.speed !== 1 && <i>{clip.speed.toFixed(2)}×</i>}
-        {clip.filter !== 'none' && <i>FX</i>}
+        {clip.curve ? <i>~{clip.curve.preset}</i> : clip.speed !== 1 && <i>{clip.speed.toFixed(2)}×</i>}
+        {clip.reversedFrom && <i>◂◂</i>}
+        {(clip.filter !== 'none' || clip.lut) && <i>FX</i>}
+        {clip.mask.type !== 'none' && <i>M</i>}
       </div>
       {kfTimes.map((t) => <span key={t} className="kfd" style={{ left: t * zoom }} />)}
       <div className="h l" onPointerDown={(e) => { e.stopPropagation(); onDown(e, clip, 'l'); }} />
@@ -142,6 +150,14 @@ export function Timeline() {
   const [view, setView] = useState({ left: 0, width: 800 });
   const [snapLine, setSnapLine] = useState<number | null>(null);
   const [dropLane, setDropLane] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const magnet = useStore((s) => s.magnet);
+  const onMenu = useCallback((e: React.MouseEvent, clip: Clip) => {
+    e.preventDefault();
+    const s = useStore.getState();
+    if (!s.selection.includes(clip.id)) s.select([clip.id]);
+    setMenu({ x: e.clientX, y: e.clientY, id: clip.id });
+  }, []);
   const st = useStore.getState();
 
   const duration = projectDuration(project);
@@ -222,10 +238,13 @@ export function Timeline() {
       const leadKind = s.project.tracks.find((t) => t.id === o.trackId)?.kind;
       const newTrack = target && target.kind === leadKind && !target.locked ? target.id : null;
       // Validar sin solapes
+      const main = mainTrackId(s.project);
       const ok = d.ids.every((id) => {
         const c = s.project.clips.find((x) => x.id === id)!;
         const oo = d.orig.get(id)!;
-        return fits(s.project, d.ids.length === 1 && newTrack ? newTrack : oo.trackId, oo.start + dt, c.duration, d.ids);
+        const tid = d.ids.length === 1 && newTrack ? newTrack : oo.trackId;
+        // En la pista magnética se puede soltar encima: al soltar se reordena y se cierran huecos
+        return (s.magnet && tid === main) || fits(s.project, tid, oo.start + dt, c.duration, d.ids);
       });
       if (!ok) return;
       setSnapLine(hit);
@@ -249,21 +268,23 @@ export function Timeline() {
     if (d.type === 'trimL') {
       if (s.snap) { const r = snapTo(c0.start + dt, snapPoints(s.project, s.playhead, [c0.id]), z); dt = r.v - c0.start; hit = r.hit; }
       const prevEnd = Math.max(0, ...others.filter((c) => c.start + c.duration <= c0.start + 1e-6).map((c) => c.start + c.duration));
-      dt = Math.max(dt, prevEnd - c0.start, bounded ? -c0.in / c0.speed : -c0.start);
+      const magnetMain = s.magnet && c0.trackId === mainTrackId(s.project);
+      dt = Math.max(dt, magnetMain ? -Infinity : prevEnd - c0.start, bounded ? -c0.in / (c0.speed * curveMean(c0)) : -c0.start);
       dt = Math.min(dt, c0.duration - 0.1);
       s.mutate((p) => {
         const c = p.clips.find((x) => x.id === c0.id)!;
         c.start = c0.start + dt;
         c.duration = c0.duration - dt;
-        c.in = bounded ? c0.in + dt * c0.speed : c0.in;
+        c.in = bounded ? Math.max(0, sourceTime(c0, c0.start + dt)) : c0.in;
         for (const k of Object.keys(c0.kf) as (keyof Clip['kf'])[]) c.kf[k] = c0.kf[k]!.map((x) => ({ ...x, t: x.t - dt }));
       }, false);
     } else {
       const end0 = c0.start + c0.duration;
       if (s.snap) { const r = snapTo(end0 + dt, snapPoints(s.project, s.playhead, [c0.id]), z); dt = r.v - end0; hit = r.hit; }
-      const nextStart = Math.min(Infinity, ...others.filter((c) => c.start >= end0 - 1e-6).map((c) => c.start));
+      const magnetMain = s.magnet && c0.trackId === mainTrackId(s.project);
+      const nextStart = magnetMain ? Infinity : Math.min(Infinity, ...others.filter((c) => c.start >= end0 - 1e-6).map((c) => c.start));
       let maxDur = nextStart - c0.start;
-      if (bounded) maxDur = Math.min(maxDur, (a!.duration - c0.in) / c0.speed);
+      if (bounded) maxDur = Math.min(maxDur, (a!.duration - c0.in) / (c0.speed * curveMean(c0)));
       const dur = Math.min(maxDur, Math.max(0.1, c0.duration + dt));
       s.mutate((p) => { p.clips.find((x) => x.id === c0.id)!.duration = dur; }, false);
     }
@@ -276,6 +297,7 @@ export function Timeline() {
     drag.current = null;
     setSnapLine(null);
     if (d?.type === 'move' && !d.moved) useStore.setState({ past: useStore.getState().past.slice(0, -1) });
+    else if (d && d.type !== 'scrub' && useStore.getState().magnet) useStore.getState().compact();
     window.removeEventListener('pointermove', onPointerMove);
   }, [onPointerMove]);
 
@@ -337,7 +359,8 @@ export function Timeline() {
         <button className="btn icon danger" title="Borrar (Supr)" onClick={() => st.deleteSelected()} disabled={!selection.length}><Icon n="trash" /></button>
         <button className="btn icon" title="Borrar y cerrar hueco (Shift+Supr)" onClick={() => st.deleteSelected(true)} disabled={!selection.length}><Icon n="ripple" /></button>
         <div className="sep" />
-        <button className={`btn icon ${snap ? 'on' : ''}`} title="Imán" onClick={() => st.set('snap', !snap)}><Icon n="magnet" /></button>
+        <button className={`btn icon ${snap ? 'on' : ''}`} title="Imán (ajustar a bordes y marcas)" onClick={() => st.set('snap', !snap)}><Icon n="magnet" /></button>
+        <button className={`btn ${magnet ? 'on' : ''}`} title="Pista principal magnética (sin huecos)" onClick={() => { st.set('magnet', !magnet); if (!magnet) st.compact(); }}><Icon n="ripple" s={14} />Magnética</button>
         <button className="btn icon" title="Marca de ritmo (M)" onClick={st.toggleMarker}><Icon n="marker" /></button>
         <div className="sep" />
         <button className="btn" onClick={() => st.addTrack('video')}><Icon n="plus" s={13} />Vídeo</button>
@@ -382,7 +405,7 @@ export function Timeline() {
                   {clips.map((c) => {
                     // Virtualización horizontal: sólo clips visibles
                     if ((c.start + c.duration) * zoom < view.left - 200 || c.start * zoom > view.left + view.width + 200) return null;
-                    return <ClipView key={c.id} clip={c} asset={c.assetId ? assets[c.assetId] : undefined} zoom={zoom} sel={selection.includes(c.id)} kind={t.kind} onDown={onClipDown} />;
+                    return <ClipView key={c.id} clip={c} asset={c.assetId ? assets[c.assetId] : undefined} zoom={zoom} sel={selection.includes(c.id)} kind={t.kind} onDown={onClipDown} onMenu={onMenu} />;
                   })}
                 </div>
               );
@@ -392,6 +415,7 @@ export function Timeline() {
           </div>
         </div>
       </div>
+      {menu && <ClipMenu x={menu.x} y={menu.y} clipId={menu.id} onClose={() => setMenu(null)} />}
     </section>
   );
 }
