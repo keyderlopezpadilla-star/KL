@@ -1,0 +1,22 @@
+{
+  "name": "@neon/core",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Núcleo de NEON Studio: modelo de proyecto, comandos, historial e invariantes (sin DOM ni Node)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "immer": "^10.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

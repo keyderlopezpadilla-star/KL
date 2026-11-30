@@ -61,24 +61,38 @@ Después: conecta el iPhone, desbloquéalo, pulsa **Confiar** y en NEON Studio �
 
 ## Desarrollo
 
+Monorepo con npm workspaces:
+
+```
+packages/core     @neon/core — modelo, comandos, historial con inversas, invariantes (sin DOM)
+apps/desktop      neon-studio — Electron + React + motor de render
+docs/             EVOLUCION.md (benchmark, auditoría y arquitectura objetivo)
+```
+
 ```bash
 npm install
-npm run dev          # Vite + Electron con recarga en caliente
-npm run dist:linux   # AppImage + .deb en release/
-npm run dist:win     # instalador .exe (en Windows)
+npm run dev            # Vite + Electron con recarga en caliente
+npm test               # tests del núcleo (vitest)
+npm run typecheck
+npm run build
+xvfb-run -a npm run test:e2e   # e2e con la app real (requiere ffmpeg; en Windows/macOS sin xvfb-run)
+npm run dist:linux     # AppImage + .deb en apps/desktop/release/
+npm run dist:win       # instalador .exe (desde Linux sin Wine: makensis + build/installer.nsi)
 ```
 
 ### Arquitectura
 ```
-electron/
-  main.cjs          ventana sin marco, protocolo neon-media:// (Range), escritura posicional a disco
-  preload.cjs       API mínima y tipada (contextIsolation + sandbox)
-  live-bridge.cjs   qvh → FIFO → parser Annex B → access units → renderer
-src/
-  core/             modelo (.neon), store con historial, keyframes, importación y análisis de medios
-  engine/           compositor WebGL2, escena compartida preview/export, reproductor, exportador
-  live/             decoder WebCodecs + grabador sin pérdidas (remux a MP4)
-  ui/               interfaz (React)
+packages/core/src
+  schema.ts         esquemas zod del proyecto (alineados con types.ts en compilación)
+  commands.ts       comandos tipados: la única forma de cambiar un proyecto (UI hoy, MCP en M2)
+  engine.ts         DocumentEngine: un solo escritor, parches immer + inversas, transacciones, origen y revisión
+  invariants.ts     reglas que todo commit respeta (sin solapes, límites de material, tipos de pista…)
+apps/desktop
+  electron/         main (ventana, protocolo neon-media://, escritura posicional), preload, puente Live
+  src/core          store (espejo del motor), medios, LUT, puente nativo
+  src/engine        compositor WebGL2, escena compartida preview/export, reproductor, exportador, herramientas
+  src/live          decoder WebCodecs + grabador sin pérdidas
+  src/ui            interfaz (React)
 ```
 - **Lo que ves es lo que exportas:** preview y exportación usan la misma función de escena y el mismo shader.
 - **Preview:** decodificación por hardware del navegador, reloj maestro propio y audio por WebAudio.

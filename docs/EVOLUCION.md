@@ -1,7 +1,7 @@
 # NEON Studio → editor profesional controlado por agentes
 
 **Fase 1 (benchmark) · Fase 2 (auditoría y arquitectura objetivo)**
-Estado: **propuesta pendiente de aprobación**. No se ha tocado código de la app por este documento.
+Estado: **aprobada** (30-11-2026). **M1 completado** — ver §6.
 
 ---
 
@@ -192,3 +192,29 @@ Ajustes → Agente mostrará estos fragmentos con la ruta real, como hace WeftCu
 2. **Puente stdio:** binario Go mínimo (como WeftCut, sin dependencias, compilado en CI) o script Node (requiere Node instalado). Recomiendo Go.
 3. **Transcripción local** con whisper.cpp (privado y gratis, unos 150 MB de modelo) como opción por defecto, con proveedores en la nube opcionales.
 4. **Monorepo con npm workspaces** (`packages/*`, `apps/*`) frente a mantener `src/` con carpetas. Recomiendo workspaces: fronteras de importación verificables.
+
+---
+
+## 6. Estado de los hitos
+
+### M1 · Cimientos — completado
+- **Monorepo** con npm workspaces: `packages/core` (`@neon/core`, sin DOM ni Node) y `apps/desktop` (`neon-studio`).
+- **Esquema v2** con zod (`schema.ts`), alineado con `types.ts` mediante comprobaciones de tipo en compilación, y migración v1 → v2.
+- **19 comandos tipados** (`commands.ts`): `clip.add/split/delete/duplicate/paste/pasteAttributes/extractAudio/set/move`, `text.add`, `graphic.add`, `keyframe.toggle/setValue/ease`, `track.add/set`, `marker.toggle`, `project.set`, `timeline.compact`. Argumentos validados con zod.
+- **`DocumentEngine`** (`engine.ts`):
+  - Un solo escritor.
+  - Parches immer con su inversa: deshacer exacto sin copiar el proyecto.
+  - Origen (`user` / `agent{client}`) y revisión por commit.
+  - `expectedRev` (conflictos) y `dryRun`.
+  - Transacciones: un arrastre completo es un solo paso de deshacer.
+- **Invariantes** (`invariants.ts`) validadas en cada commit; se rechaza solo lo que introduce violaciones nuevas, para no bloquear proyectos antiguos.
+- **La UI usa el motor:** el store de Zustand es un espejo y las acciones llaman a comandos. Sin cambios visibles.
+- **Tests:**
+  - `npm test`: 19 tests del núcleo, incluido un fuzz de 300 comandos aleatorios que se deshacen hasta el estado inicial.
+  - `npm run test:e2e`: 17 comprobaciones sobre la app Electron real (importar, arrastrar, recortar, pista magnética, herramientas, deshacer/rehacer completo y las tres exportaciones).
+- **Instalador de Windows** reproducible desde Linux sin Wine (`build/installer.nsi`).
+
+**Desviación respecto al diseño:** el núcleo sigue guardando segundos en coma flotante. La conversión a µs ajustados a la rejilla de frames se hará en la frontera MCP (M2), donde la piden los agentes. Así se evita reescribir el motor de render sin perder determinismo, porque los fps del proyecto son enteros.
+
+### Siguiente: M2 · MCP núcleo
+Host Streamable HTTP en main (loopback + bearer), puente stdio, herramientas de lectura, timeline, historial, sesiones de agente y export sobre los comandos de M1, y panel «Actividad / Cambios».
