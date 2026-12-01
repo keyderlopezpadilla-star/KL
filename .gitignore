@@ -4,3 +4,4 @@ release/
 apps/desktop/resources/linux/bin/qvh
 *.log
 .DS_Store
+apps/desktop/resources/cli/

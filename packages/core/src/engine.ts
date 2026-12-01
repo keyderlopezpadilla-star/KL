@@ -151,6 +151,30 @@ export class DocumentEngine {
     return { committed: true };
   }
 
+  /** Descarta la transacción abierta y devuelve el documento a su estado anterior (lotes todo-o-nada). */
+  abort() {
+    const tx = this.tx;
+    this.tx = null;
+    if (!tx || !tx.patches.length) return;
+    this._doc = applyPatches(this._doc, tx.inverse);
+    this._rev++;
+    this.emit();
+  }
+
+  /** Número de pasos en el historial (marca para revertir una sesión de agente). */
+  get historySize() { return this.past.length; }
+
+  /** Deshace hasta dejar `size` pasos en el historial (revertir todo lo de una sesión). */
+  undoTo(size: number) {
+    this.end();
+    let n = 0;
+    while (this.past.length > Math.max(0, size)) { this.undo(); n++; }
+    return n;
+  }
+
+  /** Último commit (para describir qué acaba de cambiar). */
+  last() { const c = this.past[this.past.length - 1]; return c ? { rev: c.rev, origin: c.origin, label: c.label, at: c.at } : null; }
+
   undo() {
     this.end();
     const c = this.past.pop();

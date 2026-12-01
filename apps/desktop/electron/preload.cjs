@@ -34,6 +34,24 @@ contextBridge.exposeInMainWorld('neon', {
     write: (id, position, data) => ipcRenderer.invoke('sink:write', id, position, data),
     close: (id) => ipcRenderer.invoke('sink:close', id),
   },
+  mcp: {
+    info: () => ipcRenderer.invoke('mcp:info'),
+    secret: () => ipcRenderer.invoke('mcp:secret'),
+    rotate: () => ipcRenderer.invoke('mcp:rotate'),
+    setProjectDir: (dir) => ipcRenderer.send('mcp:projectDir', dir),
+    respond: (id, result) => ipcRenderer.send('mcp:response', { id, result }),
+    ready: (on) => ipcRenderer.send('mcp:ready', on),
+    onRequest: (cb) => {
+      const h = (_e, req) => cb(req);
+      ipcRenderer.on('mcp:request', h);
+      return () => ipcRenderer.off('mcp:request', h);
+    },
+    onSessions: (cb) => {
+      const h = (_e, s) => cb(s);
+      ipcRenderer.on('mcp:sessions', h);
+      return () => ipcRenderer.off('mcp:sessions', h);
+    },
+  },
   live: {
     probe: () => ipcRenderer.invoke('live:probe'),
     start: (opts) => ipcRenderer.invoke('live:start', opts),

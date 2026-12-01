@@ -34,13 +34,21 @@ interface State {
   panel: Panel;
   accent: Accent;
   toast: { id: number; text: string; tone: 'info' | 'error' } | null;
+  /** Sesión de trabajo de un agente: punto de restauración + bloqueo del deshacer del usuario */
+  agentSession: AgentSession | null;
+  /** Registro de llamadas MCP (más reciente al final) */
+  activity: ActivityEntry[];
+  mcpClients: { id: string; client: string; since: number }[];
 }
+
+export interface AgentSession { client: string; sessionId?: string; reason: string; mark: number; startRev: number; startedAt: number; ended: boolean; changes: number }
+export interface ActivityEntry { at: number; client: string; tool: string; ok: boolean; detail: string }
 
 interface Actions {
   /** Ejecuta un comando del núcleo; devuelve null si se rechaza (y lo notifica). */
   run<N extends CommandName>(name: N, args: ArgsOf<N>, opts?: { mode?: 'commit' | 'tx'; origin?: Origin }): ResultOf<N> | null;
   /** Edición ad hoc de la UI: history=true → un paso; false → se suma al gesto en curso. */
-  mutate(fn: Mutator, history?: boolean, label?: string): void;
+  mutate(fn: Mutator, history?: boolean, label?: string, origin?: Origin): void;
   /** Empieza un gesto (arrastrar, deslizar): todo lo que siga hasta soltar es un solo paso de deshacer. */
   checkpoint(label?: unknown): void;
   undo(): void;
@@ -123,6 +131,9 @@ export const useStore = create<State & Actions>((set, get) => ({
   panel: 'media',
   accent: (localStorage.getItem('neon.accent') as Accent) || 'cyan',
   toast: null,
+  agentSession: null,
+  activity: [],
+  mcpClients: [],
 
   run(name, args, opts = {}) {
     try {
@@ -135,10 +146,10 @@ export const useStore = create<State & Actions>((set, get) => ({
       return null;
     }
   },
-  mutate(fn, history = true, label = 'Editar') {
+  mutate(fn, history = true, label = 'Editar', origin) {
     try {
       const implicit = !history && !engine.inTransaction;
-      engine.edit(label, fn, { mode: history ? 'commit' : 'tx' });
+      engine.edit(label, fn, { mode: history ? 'commit' : 'tx', origin });
       if (implicit) scheduleClose();
     } catch (e) {
       report(e);
@@ -146,7 +157,11 @@ export const useStore = create<State & Actions>((set, get) => ({
   },
   // Se usa también como manejador de eventos: solo un string cuenta como etiqueta
   checkpoint(label?: unknown) { engine.begin(typeof label === 'string' ? label : 'Editar'); },
-  undo() { try { engine.undo(); } catch (e) { if (!(e instanceof NeonError && e.code === 'NOTHING_TO_UNDO')) report(e); } },
+  undo() {
+    const a = get().agentSession;
+    if (a && !a.ended) { get().notify(`${a.client} está trabajando («${a.reason}»). Revisa o desbloquea la sesión antes de deshacer.`, 'error'); return; }
+    try { engine.undo(); } catch (e) { if (!(e instanceof NeonError && e.code === 'NOTHING_TO_UNDO')) report(e); }
+  },
   redo() { try { engine.redo(); } catch (e) { if (!(e instanceof NeonError && e.code === 'NOTHING_TO_REDO')) report(e); } },
   loadProject(project, assets, path) {
     set({ assets, projectPath: path, selection: [], playhead: 0, playing: false });

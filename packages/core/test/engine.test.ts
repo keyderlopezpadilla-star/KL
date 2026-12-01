@@ -251,3 +251,26 @@ describe('formato y esquema', () => {
     expect(snap(e.doc)).toEqual(s0);
   });
 });
+
+describe('lotes y sesiones', () => {
+  it('abort deshace una transacción a medias sin dejar rastro', () => {
+    const { e } = setup();
+    e.run('clip.add', { assetId: 'v1' });
+    const s = snap(e.doc), h = e.historySize;
+    e.begin('Lote');
+    e.run('text.add', { at: 0 }, { mode: 'tx' });
+    e.run('marker.toggle', { t: 1 }, { mode: 'tx' });
+    e.abort();
+    expect(snap(e.doc)).toEqual(s);
+    expect(e.historySize).toBe(h);
+  });
+
+  it('undoTo revierte todo lo hecho desde una marca', () => {
+    const { e } = setup();
+    e.run('clip.add', { assetId: 'v1' });
+    const s = snap(e.doc), mark = e.historySize;
+    for (let i = 0; i < 5; i++) e.run('text.add', { at: i }, { origin: { kind: 'agent', client: 'test' } });
+    expect(e.undoTo(mark)).toBe(5);
+    expect(snap(e.doc)).toEqual(s);
+  });
+});

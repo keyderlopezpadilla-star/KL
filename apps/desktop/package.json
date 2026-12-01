@@ -1,7 +1,7 @@
 {
   "name": "neon-studio",
   "productName": "NEON Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Editor de vídeo profesional + espejo de iPhone por USB",
   "main": "electron/main.cjs",
   "author": "Keyder López",
@@ -13,10 +13,12 @@
     "build": "tsc --noEmit -p . && vite build",
     "start": "electron .",
     "typecheck": "tsc --noEmit -p .",
-    "dist:linux": "npm run build && electron-builder --linux --publish never",
-    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build:cli && npm run build && electron-builder --linux --publish never",
+    "dist:win": "npm run build:cli && npm run build && electron-builder --win --publish never",
     "dist:win:installer": "bash scripts/build-win-installer.sh",
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs",
+    "build:cli": "node scripts/build-cli.mjs",
+    "test:mcp": "node tests/e2e/mcp.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "^5.3.0",
@@ -34,6 +36,7 @@
     "react-dom": "^18.3.1",
     "typescript": "^7.0.2",
     "vite": "^6.4.6",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "build": {
@@ -74,6 +77,13 @@
           "filter": [
             "**/*"
           ]
+        },
+        {
+          "from": "resources/cli/linux",
+          "to": "cli",
+          "filter": [
+            "neon"
+          ]
         }
       ],
       "executableName": "neon-studio"
@@ -97,7 +107,16 @@
           ]
         }
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "resources/cli/win",
+          "to": "cli",
+          "filter": [
+            "neon.exe"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -108,6 +127,20 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
     },
-    "electronVersion": "45.5.0"
+    "electronVersion": "45.5.0",
+    "mac": {
+      "extraResources": [
+        {
+          "from": "resources/cli/mac",
+          "to": "cli",
+          "filter": [
+            "neon"
+          ]
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
   }
 }

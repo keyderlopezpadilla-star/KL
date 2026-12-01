@@ -294,3 +294,21 @@ textarea.text-in { height: 70px; padding: 8px; resize: vertical; line-height: 1.
 .overlay .box { pointer-events: all; cursor: move; }
 .overlay .handle { pointer-events: all; cursor: nwse-resize; }
 .overlay .rot { pointer-events: all; cursor: grab; }
+
+/* ═══ Agentes (MCP) ═══ */
+.agent-btn { box-shadow: inset 0 0 0 1px var(--line-2); }
+.agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; transition: all 0.3s; }
+.agent-btn.on .agent-dot, .agent-banner .agent-dot { background: var(--neon-2); box-shadow: 0 0 8px var(--neon-2); }
+.agent-btn.working .agent-dot, .agent-banner:not(.done) .agent-dot { animation: blink 1s steps(2) infinite; }
+.agent-banner { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 12px; background: rgba(16, 16, 22, 0.94); backdrop-filter: blur(14px); box-shadow: 0 0 0 1px rgba(255, 43, 214, 0.45), 0 16px 40px -10px #000, 0 0 30px -10px rgba(255, 43, 214, 0.5); animation: rise 0.3s var(--spring); white-space: nowrap; }
+.agent-banner.done { box-shadow: 0 0 0 1px rgba(var(--neon-rgb), 0.5), 0 16px 40px -10px #000, 0 0 30px -10px rgba(var(--neon-rgb), 0.5); }
+.agent-banner.done .agent-dot { background: var(--neon); box-shadow: 0 0 8px var(--neon); }
+pre.code { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-2); font: 11.5px/1.55 var(--mono); color: var(--text); white-space: pre-wrap; word-break: break-all; user-select: text; }
+.activity { display: grid; gap: 2px; }
+.act { display: grid; grid-template-columns: 74px 120px 110px 1fr; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 7px; font-size: 11.5px; }
+.act:nth-child(odd) { background: var(--bg-2); }
+.act .mono { color: var(--text-3); font-size: 10.5px; }
+.act b { color: var(--neon); font-weight: 550; font-family: var(--mono); font-size: 11px; }
+.act span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
+.act em { font-style: normal; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act.err b { color: var(--danger); }

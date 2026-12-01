@@ -29,7 +29,7 @@ const check = (name, ok, info = '') => { console.log(`${ok ? '✔' : '✘'} ${na
 const app = await electron.launch({
   cwd: appDir,
   args: ['.', '--no-sandbox', ...(process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])],
-  env: { ...process.env, NEON_DEBUG: '1', HOME: work, USERPROFILE: work },
+  env: { ...process.env, NEON_E2E: '1', NEON_DEBUG: '1', HOME: work, USERPROFILE: work },
 });
 const win = await app.firstWindow();
 const errors = [];

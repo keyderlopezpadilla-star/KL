@@ -1,7 +1,7 @@
 # NEON Studio → editor profesional controlado por agentes
 
 **Fase 1 (benchmark) · Fase 2 (auditoría y arquitectura objetivo)**
-Estado: **aprobada** (30-11-2026). **M1 completado** — ver §6.
+Estado: **aprobada** (30-11-2026). **M1 y M2 completados**; ver §6.
 
 ---
 
@@ -216,5 +216,22 @@ Ajustes → Agente mostrará estos fragmentos con la ruta real, como hace WeftCu
 
 **Desviación respecto al diseño:** el núcleo sigue guardando segundos en coma flotante. La conversión a µs ajustados a la rejilla de frames se hará en la frontera MCP (M2), donde la piden los agentes. Así se evita reescribir el motor de render sin perder determinismo, porque los fps del proyecto son enteros.
 
-### Siguiente: M2 · MCP núcleo
-Host Streamable HTTP en main (loopback + bearer), puente stdio, herramientas de lectura, timeline, historial, sesiones de agente y export sobre los comandos de M1, y panel «Actividad / Cambios».
+### M2 · MCP núcleo — completado
+- **Host MCP en el proceso principal:**
+  - SDK oficial, Streamable HTTP en `127.0.0.1` con token Bearer y comprobación de `Host`.
+  - Sesiones por cliente.
+  - **Política de rutas** con `realpath` y carpetas raíz; la exportación nunca sobrescribe.
+- **22 herramientas en el renderer** sobre los comandos de M1, con tiempos en µs ajustados a frame, lotes todo-o-nada (`edit_batch`), `expected_rev`, sesiones de agente, trabajos de exportación y `frame_snapshot`.
+- **Puente stdio `neon mcp`** en Go, solo biblioteca estándar:
+  - Se instala en `<userData>/cli`.
+  - Abre la app si está cerrada y se recupera si se reinicia.
+- **UI:**
+  - Botón «Agente» con los clientes conectados.
+  - Panel «Conectar» con fragmentos para Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor y HTTP.
+  - Panel «Actividad».
+  - Aviso de sesión con Aprobar, Revertir todo y Desbloquear.
+- **Arreglo descubierto en las pruebas:** con cambios sin guardar, la ventana no se podía cerrar (Electron ignora `beforeunload` sin diálogo). Ahora pregunta antes de salir.
+- **Tests:** 28 comprobaciones de contrato con el SDK oficial (`tests/e2e/mcp.mjs`), por HTTP y por stdio, incluido un reinicio de la app con un cliente conectado. Documentación en [MCP.md](MCP.md).
+
+### Siguiente: M3 · Análisis
+Silencios, escenas, loudness EBU R128 y chequeo de cortes como sugerencias no destructivas, más `cut_ranges` para aplicarlas en un solo paso.

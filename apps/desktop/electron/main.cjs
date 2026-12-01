@@ -9,8 +9,13 @@ const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { LiveBridge } = require('./live-bridge.cjs');
+const { McpHost } = require('./mcp-host.cjs');
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
+
+// Una sola instancia: el puente `neon mcp` puede intentar abrir la app aunque ya esté abierta
+if (!process.env.NEON_ALLOW_MULTI && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 // Linux en root (contenedores / CI) exige --no-sandbox.
 if (process.platform === 'linux' && process.getuid && process.getuid() === 0) {
@@ -61,6 +66,33 @@ async function handleMedia(request) {
 /** @type {BrowserWindow | null} */
 let win = null;
 const live = new LiveBridge(() => win);
+const mcp = new McpHost({ getWindow: () => win, version: app.getVersion() });
+
+/**
+ * Instala el puente stdio (`neon mcp`) en <userData>/cli: ruta estable entre actualizaciones
+ * (un AppImage se monta en una ruta aleatoria). launch.json dice cómo arrancar esta app.
+ */
+async function installCli() {
+  const exe = process.platform === 'win32' ? 'neon.exe' : 'neon';
+  const plat = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
+  const src = app.isPackaged ? path.join(process.resourcesPath, 'cli', exe) : path.join(__dirname, '..', 'resources', 'cli', plat, exe);
+  const dir = path.join(app.getPath('userData'), 'cli');
+  await fsp.mkdir(dir, { recursive: true });
+  const dst = path.join(dir, exe);
+  if (fs.existsSync(src)) {
+    // Se sustituye por renombrado: un cliente puede estar ejecutando la copia anterior
+    const tmp = dst + '.new';
+    await fsp.copyFile(src, tmp);
+    await fsp.chmod(tmp, 0o755).catch(() => {});
+    await fsp.rename(tmp, dst).catch(async () => { await fsp.unlink(dst).catch(() => {}); await fsp.rename(tmp, dst); });
+  }
+  const launch = app.isPackaged
+    ? { exe: process.env.APPIMAGE || process.execPath, args: [] }
+    : { exe: process.execPath, args: [path.join(__dirname, '..')] };
+  await fsp.writeFile(path.join(dir, 'launch.json'), JSON.stringify(launch, null, 2));
+  return { path: fs.existsSync(dst) ? dst : null, userData: app.getPath('userData') };
+}
+let cliInfo = { path: null, userData: '' };
 const sinks = new Map(); // id -> fs.FileHandle
 let sinkSeq = 0;
 
@@ -76,9 +108,19 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win && win.show());
+  // Con cambios sin guardar el renderer bloquea la descarga; Electron no muestra diálogo por sí solo
+  win.webContents.on('will-prevent-unload', (e) => {
+    if (process.env.NEON_E2E) { e.preventDefault(); return; }
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning', buttons: ['Salir sin guardar', 'Cancelar'], defaultId: 1, cancelId: 1,
+      title: 'Cambios sin guardar', message: 'Hay cambios sin guardar en el proyecto.', detail: 'Si sales ahora se perderán.',
+    });
+    if (choice === 0) e.preventDefault();
+  });
+  win.webContents.on('did-start-navigation', (_e, _url, _inPlace, isMainFrame) => { if (isMainFrame) mcp.setReady(false); });
   win.on('maximize', () => win && win.webContents.send('win:state', { maximized: true }));
   win.on('unmaximize', () => win && win.webContents.send('win:state', { maximized: false }));
-  win.on('closed', () => { live.stop(); win = null; });
+  win.on('closed', () => { live.stop(); mcp.stop(); win = null; });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   if (isDev) win.loadURL(process.env.VITE_DEV_SERVER_URL + (process.env.NEON_DEBUG ? '?debug=1' : ''));
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), process.env.NEON_DEBUG ? { query: { debug: '1' } } : undefined);
@@ -144,13 +186,24 @@ app.whenReady().then(() => {
     if (fh) await fh.close();
   });
 
+  // MCP
+  ipcMain.on('mcp:response', (_e, msg) => mcp.respond(msg));
+  ipcMain.on('mcp:ready', (_e, on) => mcp.setReady(!!on));
+  ipcMain.handle('mcp:info', () => ({ ...mcp.info(), cli: cliInfo }));
+  ipcMain.handle('mcp:secret', () => mcp.secret());
+  ipcMain.handle('mcp:rotate', () => mcp.rotateToken());
+  ipcMain.on('mcp:projectDir', (_e, dir) => { mcp.projectDir = typeof dir === 'string' && path.isAbsolute(dir) ? dir : null; });
+
   // Live
   ipcMain.handle('live:start', (_e, opts) => live.start(opts || {}));
   ipcMain.handle('live:stop', () => live.stop());
   ipcMain.handle('live:probe', () => live.probe());
 
   createWindow();
+  installCli().then((i) => { cliInfo = i; }).catch((e) => console.error('cli', e));
+  if (process.env.NEON_MCP !== '0') mcp.start().catch((e) => console.error('mcp', e));
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('window-all-closed', () => { live.stop(); app.quit(); });
+app.on('before-quit', () => { live.stop(); mcp.stop(); });
+app.on('window-all-closed', () => { live.stop(); mcp.stop(); app.quit(); });

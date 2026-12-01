@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { importFiles } from '../core/media';
 import { useStore } from '../core/store';
+import { startMcpBridge } from '../mcp/host';
+import { AgentPanel, AgentSessionBanner } from './AgentPanel';
 import { player } from '../engine/player';
 import { ExportDialog } from './ExportDialog';
 import { Inspector } from './Inspector';
@@ -57,6 +59,8 @@ export function App() {
   const toast = useStore((s) => s.toast);
   const accent = useStore((s) => s.accent);
   const [exporting, setExporting] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
+  useEffect(() => startMcpBridge(), []);
   const [tlH, setTlH] = useState(() => Number(localStorage.getItem('neon.tlh')) || 340);
   useShortcuts(() => setExporting(true));
 
@@ -81,7 +85,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TitleBar onExport={() => setExporting(true)} />
+      <TitleBar onExport={() => setExporting(true)} onAgent={() => setAgentOpen(true)} />
       {mode === 'cut' ? (
         <main className="workspace" style={{ '--tl-h': `${tlH}px` } as React.CSSProperties}>
           <Library />
@@ -96,6 +100,8 @@ export function App() {
         <main style={{ minHeight: 0 }}><LiveView /></main>
       )}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {agentOpen && <AgentPanel onClose={() => setAgentOpen(false)} />}
+      <AgentSessionBanner onOpen={() => setAgentOpen(true)} />
       {toast && <div key={toast.id} className={`toast ${toast.tone}`}>{toast.text}</div>}
     </div>
   );

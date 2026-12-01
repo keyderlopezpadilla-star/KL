@@ -9,7 +9,7 @@ import { loadLut } from '../core/lut';
 import { blobFor, importWritten, sourceFor } from '../core/media';
 import { diskWritable, native } from '../core/native';
 import { useStore } from '../core/store';
-import type { Asset, Clip } from '@neon/core';
+import type { Asset, Clip, Origin } from '@neon/core';
 
 /** Herramientas de clip que procesan medios: invertir, congelar, ritmo, LUT. */
 
@@ -101,16 +101,17 @@ async function reverseAsset(a: Asset, onProgress: (p: number) => void): Promise<
   return r;
 }
 
-export async function toggleReverse(clipId: string, onProgress: (p: number) => void = () => {}) {
+export async function toggleReverse(clipId: string, onProgress: (p: number) => void = () => {}, origin?: Origin) {
   const st = useStore.getState();
   const c = st.project.clips.find((x) => x.id === clipId);
   if (!c || !c.assetId) return;
   if (c.reversedFrom) {
     const back = c.reversedFrom;
-    st.updateClip(clipId, (cl) => {
+    st.mutate((p) => {
+      const cl = p.clips.find((x) => x.id === clipId)!;
       cl.assetId = back.assetId; cl.in = back.in; cl.reversedFrom = null;
       if (cl.curve) cl.curve = { ...cl.curve, points: [...cl.curve.points].reverse() };
-    });
+    }, true, 'Quitar inversión', origin);
     return;
   }
   const a = st.assets[c.assetId];
@@ -120,17 +121,18 @@ export async function toggleReverse(clipId: string, onProgress: (p: number) => v
   if (!r) { r = await reverseAsset(a, onProgress); reversedCache.set(a.id, r.id); rid = r.id; }
   const span = sourceSpan(c);
   const rIn = Math.max(0, r.duration - (c.in + span));
-  useStore.getState().updateClip(clipId, (cl) => {
+  useStore.getState().mutate((p) => {
+    const cl = p.clips.find((x) => x.id === clipId)!;
     cl.reversedFrom = { assetId: a.id, in: cl.in };
     cl.assetId = r!.id;
     cl.in = rIn;
     if (cl.curve) cl.curve = { ...cl.curve, points: [...cl.curve.points].reverse() };
-  });
+  }, true, 'Invertir', origin);
   useStore.getState().notify('Clip invertido');
 }
 
 /** Congela el fotograma del cabezal: divide el clip e inserta 2 s de imagen fija con su mismo aspecto. */
-export async function freezeFrame(clipId: string, hold = 2) {
+export async function freezeFrame(clipId: string, hold = 2, origin?: Origin) {
   const st = useStore.getState();
   const c = st.project.clips.find((x) => x.id === clipId);
   const a = c?.assetId ? st.assets[c.assetId] : undefined;
@@ -199,13 +201,13 @@ export async function freezeFrame(clipId: string, hold = 2) {
     for (const k of ['x', 'y', 'scale', 'rotation', 'opacity'] as const) fz.transform[k] = valueAt(orig, k, local);
     fz.label = 'Congelado';
     p.clips.push(fz, ...parts);
-  });
+  }, true, 'Congelar fotograma', origin);
   s2.select([freezeId]);
   s2.notify('Fotograma congelado');
 }
 
 /** Detección de ritmo por flujo espectral simplificado sobre la envolvente; añade marcas en la timeline. */
-export function detectBeats(clipId: string, sensitivity = 0.5) {
+export function detectBeats(clipId: string, sensitivity = 0.5, origin?: Origin) {
   const st = useStore.getState();
   const c = st.project.clips.find((x) => x.id === clipId);
   const a = c?.assetId ? st.assets[c.assetId] : undefined;
@@ -229,7 +231,7 @@ export function detectBeats(clipId: string, sensitivity = 0.5) {
   const marks = beats.filter((b) => b >= c.in && b <= c.in + span).map((b) => Math.round(toTimeline(b) * 100) / 100);
   st.mutate((p) => {
     p.markers = [...p.markers.filter((m) => m < c.start || m > c.start + c.duration), ...marks].sort((x, y) => x - y);
-  });
+  }, true, 'Detectar ritmo', origin);
   st.notify(`${marks.length} golpes detectados`);
 }
 

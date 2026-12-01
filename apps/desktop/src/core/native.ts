@@ -10,6 +10,11 @@ export type LiveStatus =
   | { state: 'stopped'; code: number | null; signal: string | null };
 export interface LiveFrame { key: boolean; ts: number; data: Uint8Array }
 
+export interface McpSession { id: string; client: string; since: number }
+export interface McpInfo { running: boolean; port: number; url: string; sessions: McpSession[]; roots: string[]; authFile: string; cli: { path: string | null; userData: string } }
+export interface McpRequest { id: number; kind: 'list' | 'call'; name?: string; args?: Record<string, unknown>; client?: string; session?: string }
+export interface McpToolResult { content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[]; isError?: boolean; structuredContent?: Record<string, unknown> }
+
 export interface NeonNative {
   platform: 'linux' | 'win32' | 'darwin';
   win: { minimize(): void; maximize(): void; close(): void; fullscreen(): void; setOnTop(v: boolean): void; onState(cb: (s: { maximized: boolean }) => void): () => void };
@@ -21,6 +26,16 @@ export interface NeonNative {
   };
   fs: { pathForFile(f: File): string; writeText(p: string, t: string): Promise<void>; exists(p: string): Promise<boolean>; userDir(sub?: string): Promise<string>; reveal(p: string): Promise<void> };
   sink: { open(p: string): Promise<number>; write(id: number, position: number, data: Uint8Array): Promise<void>; close(id: number): Promise<void> };
+  mcp: {
+    info(): Promise<McpInfo>;
+    secret(): Promise<{ token: string }>;
+    rotate(): Promise<McpInfo>;
+    setProjectDir(dir: string | null): void;
+    respond(id: number, result: unknown): void;
+    ready(on: boolean): void;
+    onRequest(cb: (r: McpRequest) => void): () => void;
+    onSessions(cb: (s: McpSession[]) => void): () => void;
+  };
   live: {
     probe(): Promise<LiveProbe>;
     start(opts?: { udid?: string }): Promise<{ ok: boolean; message?: string }>;

@@ -7,7 +7,8 @@ export type ErrorCode =
   | 'REVISION_CONFLICT'
   | 'NOTHING_TO_UNDO'
   | 'NOTHING_TO_REDO'
-  | 'LOCKED';
+  | 'LOCKED'
+  | 'CONFIRM_REQUIRED';
 
 export class NeonError extends Error {
   constructor(

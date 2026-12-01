@@ -17,15 +17,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-      - name: E2E (Electron real + medios sintéticos)
+      - run: npm run build && npm -w neon-studio run build:cli
+      - name: E2E editor + contrato MCP (Electron real + medios sintéticos)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg xvfb
           xvfb-run -a npm run test:e2e
+          xvfb-run -a node apps/desktop/tests/e2e/mcp.mjs
 
   linux:
     needs: test
@@ -34,9 +37,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - run: npm ci
       - uses: actions/setup-go@v5
         with: { go-version: '1.22' }
+      - run: npm ci
       - name: Compilar qvh (Live por USB)
         continue-on-error: true
         run: |
@@ -60,6 +63,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
       - run: npm ci
       - run: npm -w neon-studio run dist:win
       - uses: actions/upload-artifact@v4

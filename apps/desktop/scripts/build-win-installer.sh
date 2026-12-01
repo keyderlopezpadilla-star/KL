@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(node -p "require('./package.json').version")
+npm run build:cli
 npm run build
 npx electron-builder --win portable --x64 --publish never
 NSIS_ROOT=$(dirname "$(find ~/.cache/electron-builder -path '*nsis-3*/linux/makensis' | head -1)")/..

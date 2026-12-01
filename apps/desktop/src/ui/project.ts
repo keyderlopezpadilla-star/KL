@@ -23,6 +23,7 @@ export async function saveProject(as = false) {
   await native.fs.writeText(path, JSON.stringify(file, null, 1));
   useStore.setState({ project: { ...s.project, name: file.name } });
   s.setProjectPath(path);
+  native.mcp.setProjectDir(path.replace(/[\\/][^\\/]*$/, ''));
   s.notify(unsaved.length ? `Guardado · ${unsaved.length} medio(s) sin archivo en disco no se incluyen` : `Guardado · ${file.name}`);
 }
 
@@ -38,6 +39,7 @@ export async function openProject() {
     const p = migrateProject(project);
     for (const l of p.luts) if (l.path) await loadLut(l.path, l.id).catch(() => useStore.getState().notify(`LUT no encontrado: ${l.name}`, 'error'));
     useStore.getState().loadProject(p, map, r.path);
+    native.mcp.setProjectDir(r.path.replace(/[\\/][^\\/]*$/, ''));
   } catch (e) {
     useStore.getState().notify(`No se pudo abrir: ${(e as Error).message}`, 'error');
   }

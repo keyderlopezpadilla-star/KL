@@ -30,6 +30,11 @@ Windows · Linux — próximamente iPad / iPhone.
 | **Exportación** | MP4 H.264 + AAC hasta 4K60, **fotograma PNG** y **solo audio (M4A)**; render idéntico a la vista previa |
 | **Proyecto** | `.neon` versionado con migración automática, deshacer/rehacer |
 
+### Agentes de IA (MCP)
+Claude Code, Claude Desktop, Codex, Gemini CLI o Cursor pueden leer y editar el proyecto abierto con 22 herramientas.
+Ves cada cambio en directo, puedes deshacerlo y cada paso queda marcado con el agente que lo hizo.
+Botón **Agente** → **Conectar**. Detalles en [docs/MCP.md](docs/MCP.md).
+
 ### Live — pantalla del iPhone en tiempo real
 - **Linux**: por cable USB **sin capturadora**, mediante el protocolo de QuickTime (vía [qvh](https://github.com/danielpaulus/quicktime_video_hack), incluido en el instalador).
 - Decodificación H.264 por hardware (WebCodecs), latencia mínima, rotación, pantalla completa, siempre encima, capturas PNG.

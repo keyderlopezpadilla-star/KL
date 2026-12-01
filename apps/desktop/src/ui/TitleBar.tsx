@@ -6,7 +6,7 @@ import { openProject, saveProject } from './project';
 
 const ACCENTS: [Accent, string][] = [['cyan', '#00f0ff'], ['magenta', '#ff2bd6'], ['acid', '#b6ff2e']];
 
-export function TitleBar({ onExport }: { onExport(): void }) {
+export function TitleBar({ onExport, onAgent }: { onExport(): void; onAgent(): void }) {
   const mode = useStore((s) => s.mode);
   const name = useStore((s) => s.project.name);
   const dirty = useStore((s) => s.dirty);
@@ -14,6 +14,8 @@ export function TitleBar({ onExport }: { onExport(): void }) {
   const canUndo = useStore((s) => s.canUndo);
   const canRedo = useStore((s) => s.canRedo);
   const [max, setMax] = useState(false);
+  const agents = useStore((s) => s.mcpClients.length);
+  const working = useStore((s) => !!s.agentSession && !s.agentSession.ended);
   useEffect(() => native?.win.onState((s) => setMax(s.maximized)), []);
   const st = useStore.getState();
 
@@ -41,6 +43,11 @@ export function TitleBar({ onExport }: { onExport(): void }) {
             style={{ width: 12, height: 12, borderRadius: 4, background: c, opacity: accent === a ? 1 : 0.35, boxShadow: accent === a ? `0 0 10px ${c}` : 'none', transition: 'all .2s' }} />
         ))}
       </div>
+      {native && (
+        <button className={`btn agent-btn ${agents ? 'on' : ''} ${working ? 'working' : ''}`} onClick={onAgent} title="Conectar agentes de IA (MCP)">
+          <span className="agent-dot" />Agente{agents ? <span className="mono"> · {agents}</span> : null}
+        </button>
+      )}
       {mode === 'cut' && <button className="btn primary" onClick={onExport}><Icon n="export" s={14} />Exportar</button>}
       {native && (
         <div className="winctl">
